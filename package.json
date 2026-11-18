@@ -1,0 +1,25 @@
+{
+  "name": "tg-bot",
+  "version": "1.0.0",
+  "description": "Telegram ↔ Cursor: stop-hook notify + SDK agent via reply-to routing",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run bot",
+    "bot": "npm run build && node dist/bot.js",
+    "notify": "npm run build && node dist/notify.js",
+    "install-hook": "bash scripts/install-hook.sh",
+    "install-service": "bash scripts/install-service.sh"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  },
+  "dependencies": {
+    "@cursor/sdk": "^1.4.1"
+  }
+}
