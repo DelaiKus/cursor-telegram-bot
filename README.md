@@ -1,110 +1,94 @@
-# Telegram ↔ Cursor
+# Telegram ↔ Cursor (Serverless + Mac daemon)
 
-Two-way bridge:
+Hybrid bridge:
 
-1. **IDE stop-hook** → Telegram (status, reply text, changed files)
-2. **Reply to that Telegram message** → Cursor SDK agent continues that session
-3. Result (+ files) comes back in Telegram, still bound to the same session
-4. If the session is tied to a **Composer chat** (`conversation_id`), the SDK reply is queued and delivered into **that Composer window** on the next `stop` hook via `followup_message`
+1. **Telegram Serverless** (`tgcloud/`) — receives chats / Mini App (no VPS, no trycloudflare for UI)
+2. **Mac daemon** (`npm run daemon`) — Cursor SDK, stop-hooks, composer inbox, files
+3. **Stop-hook** → Telegram notify still runs on the Mac via Bot API
 
 ```
-IDE chat A finishes ──notify──▶ TG message #1  ──you reply──▶ SDK session A
-IDE chat B finishes ──notify──▶ TG message #2  ──you reply──▶ SDK session B
+TG user → Serverless handler → HTTPS fetch → Mac daemon → Composer/SDK
+Cursor stop → Mac notify/bridge → Telegram chat (+ followup into Composer)
 ```
 
-Routing key = Telegram **reply-to** (`message_id` → session with `cwd` + `agentId`).
-
-> Telegram replies run an **SDK** agent on the workspace. For IDE-started sessions (`conversation_id` from notify), the SDK result is also synced back into the **matching Composer tab** (keep that chat open; delivery happens when the agent turn ends and the `stop` hook runs). Multiple IDE chats map to separate sessions via `conversation_id` / cwd.
+Each person who wants “their own Cursor” runs **their own** bot + Serverless project + daemon + `CURSOR_API_KEY` on **their** Mac. This is not multi-tenant on your machine.
 
 ## Setup
 
-### 1. Telegram bot token
+### 1. Tokens
 
-From [@BotFather](https://t.me/BotFather) → `~/.cursor/telegram-notify.env`:
+`~/.cursor/telegram-notify.env` (see [.env.example](.env.example)):
 
 ```
 TELEGRAM_BOT_TOKEN=…
-TELEGRAM_CHAT_ID=…   # filled by /start
-```
-
-### 2. Cursor API key
-
-From [cursor.com/dashboard/api](https://cursor.com/dashboard/api) (API Keys, not Integrations):
-
-```
 CURSOR_API_KEY=…
+DAEMON_SECRET=long-random-string
+DAEMON_PORT=8790
 ```
 
-### 3. Install
+### 2. Install hook + deps
 
 ```bash
-cd tg-bot
 npm install
-npm run install-hook      # IDE → Telegram notifications
-npm run install-service  # always-on bot (launchd)
+npm run install-hook
 ```
 
-Or run the bot in a terminal: `npm start`.
+### 3. Telegram Serverless
 
-### 4. Register chat
+See [docs/serverless.md](docs/serverless.md): BotFather → Serverless On → `npx tgcloud login` → `push` → `migrate`.
 
-Open the bot in Telegram → `/start`.
+### 4. Mac daemon + public URL
 
-## Usage
+```bash
+npm run daemon
+# expose http://127.0.0.1:8790 with stable HTTPS, then in TG:
+/daemon https://your-stable-url DAEMON_SECRET
+/start
+```
 
-1. Work in Cursor as usual. When an agent finishes, you get a TG message ending with  
-   `↪ Reply to THIS message to continue this session from Telegram.`
-2. **Reply to that message** with your next instruction.
-3. Bot runs a local SDK agent in that workspace and replies in the same thread (with files when possible).
+### 5. Friend / “свой Cursor”
 
-### Commands
+1. Clone this repo  
+2. Create **their** bot in BotFather, enable Serverless  
+3. Their `CURSOR_API_KEY` + `DAEMON_SECRET` + `TELEGRAM_BOT_TOKEN`  
+4. `tgcloud login` / `push` / `migrate` + `npm run daemon` on **their** Mac  
+5. Stable tunnel to their daemon → `/daemon …`
 
-| Command | Meaning |
-|---------|---------|
-| `/status` | Sessions + config |
-| `/cwd /path` | Create/bind a workspace session |
-| `/new` | Reset SDK agent id for the replied session |
-| `/cancel` | Cancel in-flight run for the replied session |
-| `/help` | Short help |
+They never touch your Cursor.
 
-Without reply-to, free-text is only accepted if there is exactly one known session.
+## Commands (chat)
 
-## Files
+| Command | Where | Meaning |
+|---------|--------|---------|
+| `/start` | Serverless | Owner / allowlist |
+| `/daemon <url> <secret>` | Serverless | Bind Mac daemon |
+| `/new` `/cwd` `/sessions` `/status` `/cancel` | Mac via fetch | Workspace / agent |
+| `/app` | Serverless | Mini App hosting note |
+| free text | Mac | Active session prompt |
+
+## Mini App
+
+Static files in [`webapp/`](webapp/) deploy with `tgcloud push` to `https://app….tgcloud.ai/`.  
+Front-end calls `Telegram.WebApp.Serverless.call('state'|'active'|'prompt')` → [`tgcloud/endpoints/`](tgcloud/endpoints/).
+
+## Legacy
+
+- `npm run bot:legacy` — old `getUpdates` poller (conflicts with Serverless webhook)
+- Local `src/webapp-server.ts` + trycloudflare — optional; not used in hybrid mode
+
+## Layout
 
 | Path | Role |
 |------|------|
-| `src/bot.ts` | Long-polling bot + reply routing |
-| `src/notify.ts` | Stop-hook → Telegram + session bind |
-| `src/composer-inbox.ts` | Queue SDK replies for Composer (`~/.cursor/telegram-composer-inbox.json`) |
-| `src/composer-bridge.ts` | Stop-hook → `followup_message` into Composer |
-| `src/agent.ts` | `@cursor/sdk` create/resume/run |
-| `src/state.ts` | `~/.cursor/telegram-agent-state.json` |
-| `scripts/install-hook.sh` | User stop-hook |
-| `scripts/install-service.sh` | launchd KeepAlive |
+| `tgcloud/` | Serverless handlers, endpoints, schema |
+| `src/daemon.ts` | Mac HTTP API for Serverless |
+| `src/inbound.ts` | Shared command/prompt handling |
+| `src/notify.ts` / `composer-*.ts` | Stop-hook → TG / Composer |
+| `src/agent.ts` | `@cursor/sdk` |
+| `webapp/` | Mini App UI (tgcloud static) |
+| `docs/serverless.md` | Deploy spike |
 
-## Config (not in git)
-
-`~/.cursor/telegram-notify.env`
-
-```
-TELEGRAM_BOT_TOKEN=…
-TELEGRAM_CHAT_ID=…
-CURSOR_API_KEY=…
-# optional:
-# CURSOR_MODEL=composer-2.5
-# TELEGRAM_SEND_FILES=1
-# TELEGRAM_COMPOSER_SYNC=1
-```
-
-`~/.cursor/telegram-agent-state.json` — sessions + message bindings.
-
-## Requirements
-
-- Node.js ≥ 22.13
-- Mac awake for SDK runs; bot via launchd or `npm start`
-- Never commit API keys
-
-## Uninstall service
+## Uninstall launchd (if used)
 
 ```bash
 launchctl bootout gui/$(id -u)/com.tg-bot.cursor

@@ -53,58 +53,21 @@ function envInt(name: string, defaultValue: number): number {
   return Number.isFinite(n) && n > 0 ? n : defaultValue;
 }
 
-function formatHeader(payload: StopHookPayload): string {
-  const status = payload.status ?? "completed";
-  const roots = payload.workspace_roots ?? [];
-  const workspace =
-    roots.length > 0
-      ? roots.map((r) => basename(r.replace(/\/$/, "") || r)).join(", ")
-      : "unknown";
-  const conv = payload.conversation_id
-    ? payload.conversation_id.slice(0, 8)
-    : "—";
-
-  const lines = [
-    `Cursor agent finished: ${status}`,
-    `Workspace: ${workspace}`,
-    `Conversation: ${conv}`,
-    "",
-    "↪ Reply to THIS message → текст попадёт ПРЯМО в этот Composer-чат",
-    "(Cursor подождёт ответ; SDK не вызывается).",
-  ];
-
-  if (payload.model) {
-    lines.splice(3, 0, `Model: ${payload.model}`);
-  }
-
-  return lines.join("\n");
-}
-
 function formatBody(opts: {
-  header: string;
   userPrompt?: string;
   reply?: string;
-  fileNames?: string[];
-  skipped?: string[];
 }): string {
-  const parts = [opts.header];
+  const parts: string[] = [];
 
   if (opts.userPrompt) {
-    parts.push("", "You asked:", truncate(opts.userPrompt, 500));
+    parts.push("You:", truncate(opts.userPrompt, 500));
   }
 
   if (opts.reply) {
-    parts.push("", "Reply:", truncate(opts.reply, MAX_REPLY_CHARS));
-  } else {
-    parts.push("", "(no assistant reply found in transcript)");
-  }
-
-  if (opts.fileNames && opts.fileNames.length > 0) {
-    parts.push("", "Files:", ...opts.fileNames.map((n) => `• ${n}`));
-  }
-
-  if (opts.skipped && opts.skipped.length > 0) {
-    parts.push("", "Skipped:", ...opts.skipped.map((n) => `• ${n}`));
+    if (parts.length) parts.push("");
+    parts.push("Cursor:", truncate(opts.reply, MAX_REPLY_CHARS));
+  } else if (!opts.userPrompt) {
+    parts.push("(нет текста ответа)");
   }
 
   return parts.join("\n");
@@ -138,20 +101,28 @@ async function main(): Promise<void> {
       payload.workspace_roots?.find((r) => r && r.length > 0) ?? undefined;
 
     const sendFiles = envFlag("TELEGRAM_SEND_FILES", true);
-    const { files, skipped } = sendFiles
+    const { files } = sendFiles
       ? selectSendableFiles(turn?.changedFiles ?? [], {
           maxFiles: envInt("TELEGRAM_MAX_FILES", 10),
           maxBytes: envInt("TELEGRAM_MAX_FILE_BYTES", 10 * 1024 * 1024),
         })
-      : { files: [], skipped: [] };
+      : { files: [] };
+
+    // Skip aborted/error noise unless there is something useful to show
+    if (
+      payload.status &&
+      payload.status !== "completed" &&
+      !turn?.reply &&
+      files.length === 0
+    ) {
+      return;
+    }
 
     const text = formatBody({
-      header: formatHeader(payload),
       userPrompt: turn?.userPrompt,
       reply: turn?.reply,
-      fileNames: files.map((f) => basename(f.path)),
-      skipped: skipped.length ? skipped : undefined,
     });
+    if (!text.trim()) return;
 
     const messageIds = await sendMessage(token, chatId, text);
 

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { CONFIG_DIR } from "./config.js";
 
 export const STATE_PATH = join(CONFIG_DIR, "telegram-agent-state.json");
@@ -18,6 +19,8 @@ export type Session = {
 export type AgentState = {
   /** Default cwd when starting without reply-to (optional). */
   cwd?: string;
+  /** Default session for free-text (no reply-to). */
+  activeSessionKey?: string;
   /** telegram message_id → sessionKey */
   messageBindings: Record<string, string>;
   sessions: Record<string, Session>;
@@ -38,6 +41,10 @@ export function loadState(): AgentState {
     const raw = JSON.parse(readFileSync(STATE_PATH, "utf8")) as Partial<AgentState>;
     return {
       cwd: typeof raw.cwd === "string" ? raw.cwd : undefined,
+      activeSessionKey:
+        typeof raw.activeSessionKey === "string"
+          ? raw.activeSessionKey
+          : undefined,
       messageBindings:
         raw.messageBindings && typeof raw.messageBindings === "object"
           ? (raw.messageBindings as Record<string, string>)
@@ -82,10 +89,15 @@ function pruneBindings(state: AgentState): void {
 }
 
 export function upsertSession(
-  partial: Omit<Session, "updatedAt" | "busy"> & { busy?: boolean },
+  partial: Omit<Session, "updatedAt" | "busy"> & {
+    busy?: boolean;
+    /** When true, do not inherit agentId/conversationId from previous record. */
+    replace?: boolean;
+    setActive?: boolean;
+  },
 ): Session {
   const state = loadState();
-  const prev = state.sessions[partial.sessionKey];
+  const prev = partial.replace ? undefined : state.sessions[partial.sessionKey];
   const session: Session = {
     sessionKey: partial.sessionKey,
     cwd: partial.cwd,
@@ -95,9 +107,41 @@ export function upsertSession(
     busy: partial.busy ?? prev?.busy ?? false,
     updatedAt: new Date().toISOString(),
   };
+  // Explicit undefined clearing when replace
+  if (partial.replace) {
+    if (partial.agentId === undefined) delete session.agentId;
+    if (partial.conversationId === undefined) delete session.conversationId;
+  }
   state.sessions[session.sessionKey] = session;
   state.cwd = session.cwd;
+  if (partial.setActive) state.activeSessionKey = session.sessionKey;
   return writeState(state).sessions[session.sessionKey]!;
+}
+
+export function setActiveSession(sessionKey: string): void {
+  const state = loadState();
+  if (!state.sessions[sessionKey]) return;
+  state.activeSessionKey = sessionKey;
+  writeState(state);
+}
+
+export function getActiveSession(): Session | null {
+  const state = loadState();
+  if (!state.activeSessionKey) return null;
+  return state.sessions[state.activeSessionKey] ?? null;
+}
+
+/** Brand-new Telegram-driven SDK session (not tied to a Composer conversation). */
+export function createSdkSession(cwd: string): Session {
+  const sessionKey = `sdk:${randomUUID()}`;
+  return upsertSession({
+    sessionKey,
+    cwd,
+    source: "sdk",
+    busy: false,
+    replace: true,
+    setActive: true,
+  });
 }
 
 export function setSessionBusy(sessionKey: string, busy: boolean): void {
@@ -148,4 +192,11 @@ export function makeSessionKey(opts: {
 }): string {
   if (opts.conversationId?.trim()) return `conv:${opts.conversationId.trim()}`;
   return `cwd:${opts.cwd}`;
+}
+
+export function shortSessionLabel(session: Session): string {
+  const name = session.cwd.split("/").filter(Boolean).pop() ?? session.cwd;
+  const kind = session.conversationId ? "composer" : "sdk";
+  const id = session.sessionKey.replace(/^(conv|sdk|cwd):/, "").slice(0, 8);
+  return `${name} [${kind}/${id}]`;
 }

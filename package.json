@@ -1,21 +1,29 @@
 {
   "name": "tg-bot",
-  "version": "1.0.0",
-  "description": "Telegram ↔ Cursor: stop-hook notify + SDK agent via reply-to routing",
+  "version": "1.1.0",
+  "description": "Telegram Serverless ↔ Mac Cursor daemon (stop-hook notify + SDK/Composer)",
   "type": "module",
   "private": true,
   "scripts": {
     "build": "tsc",
-    "start": "npm run bot",
-    "bot": "npm run build && node dist/bot.js",
+    "start": "npm run daemon",
+    "daemon": "npm run build && node dist/daemon.js",
+    "bot": "npm run bot:legacy",
+    "bot:legacy": "npm run build && node dist/bot.js",
     "notify": "npm run build && node dist/notify.js",
     "install-hook": "bash scripts/install-hook.sh",
-    "install-service": "bash scripts/install-service.sh"
+    "install-service": "bash scripts/install-service.sh",
+    "deploy:tg": "tgcloud push",
+    "tg:status": "tgcloud status",
+    "tg:migrate": "tgcloud migrate",
+    "tg:login": "tgcloud login",
+    "tg:webhook": "tgcloud webhook"
   },
   "engines": {
     "node": ">=22.13"
   },
   "devDependencies": {
+    "@tgcloud/cli": "^0.2.0",
     "@types/node": "^22.13.10",
     "typescript": "^5.8.2"
   },

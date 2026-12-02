@@ -1,0 +1,8 @@
+{
+  // Mini App static files (plain HTML/JS in webapp/)
+  "static": {
+    "source": "webapp",
+    "spa": true
+  },
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
+}

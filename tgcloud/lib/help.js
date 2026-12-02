@@ -1,0 +1,17 @@
+export const HELP_TEXT = [
+  "Telegram Serverless → Mac Cursor daemon",
+  "",
+  "Команды:",
+  "/new [path] — новая SDK-сессия",
+  "/cwd <path> — сменить workspace",
+  "/sessions — список сессий",
+  "/status — статус daemon + сессии",
+  "/cancel — отменить текущий SDK-run",
+  "/daemon <https-url> <secret> — привязать Mac (только owner)",
+  "/daemon status — URL daemon (без секрета)",
+  "/app — Mini App (tgcloud hosting)",
+  "/help — эта справка",
+  "",
+  "Обычный текст → активная сессия на Mac (Composer или SDK).",
+  "Notify из Cursor по-прежнему шлёт stop-hook с Mac.",
+].join("\n");

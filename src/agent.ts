@@ -230,12 +230,16 @@ export function listSessionsSummary(): string {
   const sessions = Object.values(state.sessions).sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   );
-  if (sessions.length === 0) return "No sessions yet.";
+  if (sessions.length === 0) return "Пока нет сессий. /new [/path]";
+  const active = state.activeSessionKey;
   return sessions
-    .slice(0, 10)
+    .slice(0, 12)
     .map((s) => {
       const name = s.cwd.split("/").filter(Boolean).pop() ?? s.cwd;
-      return `• ${name} [${s.source}] busy=${s.busy} agent=${s.agentId ? s.agentId.slice(0, 8) : "—"}`;
+      const kind = s.conversationId ? "composer" : "sdk";
+      const id = s.sessionKey.replace(/^(conv|sdk|cwd):/, "").slice(0, 8);
+      const mark = s.sessionKey === active ? "●" : "○";
+      return `${mark} ${name} [${kind}/${id}] busy=${s.busy}`;
     })
     .join("\n");
 }

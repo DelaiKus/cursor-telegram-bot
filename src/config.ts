@@ -58,6 +58,13 @@ function loadEnvVars(): Record<string, string> {
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
     "CURSOR_API_KEY",
+    "DAEMON_SECRET",
+    "DAEMON_PORT",
+    "TELEGRAM_WEBAPP",
+    "TELEGRAM_WEBAPP_URL",
+    "TELEGRAM_WEBAPP_PORT",
+    "TELEGRAM_WEBAPP_TUNNEL",
+    "TELEGRAM_WEBAPP_DEV",
   ] as const) {
     if (process.env[key]) vars[key] = process.env[key]!;
   }

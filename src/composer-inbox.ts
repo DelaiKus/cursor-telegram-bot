@@ -13,7 +13,13 @@ export type ComposerInboxItem = {
   sdkReply: string;
   sdkStatus: string;
   createdAt: string;
+  /**
+   * followup JSON was written to the stop-hook, but Cursor may still drop it
+   * (e.g. user typing in Composer). Not delivered until transcript confirms.
+   */
+  submittedAt?: string;
   deliveredAt?: string;
+  submitAttempts?: number;
 };
 
 type InboxFile = {
@@ -123,16 +129,42 @@ export function getExpectingDeadline(
   return ts;
 }
 
-/** Oldest undelivered item for this Composer conversation, if any. */
+/** Grace period after submit before we dare re-emit the same followup. */
+export const SUBMIT_GRACE_MS = 45_000;
+
+/** Oldest undelivered item ready to (re)emit for this Composer conversation. */
 export function peekPendingForConversation(
   conversationId: string | undefined,
+  opts?: { now?: number; graceMs?: number },
 ): ComposerInboxItem | null {
   const id = conversationId?.trim();
   if (!id) return null;
+  const now = opts?.now ?? Date.now();
+  const graceMs = opts?.graceMs ?? SUBMIT_GRACE_MS;
   const inbox = readInbox();
   return (
-    inbox.pending.find((p) => !p.deliveredAt && p.conversationId === id) ?? null
+    inbox.pending.find((p) => {
+      if (p.deliveredAt || p.conversationId !== id) return false;
+      if (p.submittedAt) {
+        const submitted = Date.parse(p.submittedAt);
+        if (Number.isFinite(submitted) && now - submitted < graceMs) {
+          // Still giving Cursor time to ingest; don't duplicate.
+          return false;
+        }
+      }
+      return true;
+    }) ?? null
   );
+}
+
+/** Mark followup written to hook stdout; await transcript confirmation. */
+export function markSubmitted(itemId: string): void {
+  const inbox = readInbox();
+  const item = inbox.pending.find((p) => p.id === itemId);
+  if (!item || item.deliveredAt) return;
+  item.submittedAt = new Date().toISOString();
+  item.submitAttempts = (item.submitAttempts ?? 0) + 1;
+  writeInbox(inbox);
 }
 
 export function markDelivered(itemId: string): void {
@@ -140,7 +172,13 @@ export function markDelivered(itemId: string): void {
   const item = inbox.pending.find((p) => p.id === itemId);
   if (!item) return;
   item.deliveredAt = new Date().toISOString();
+  delete item.submittedAt;
   writeInbox(inbox);
+}
+
+export function listOpenSubmissions(): ComposerInboxItem[] {
+  const inbox = readInbox();
+  return inbox.pending.filter((p) => !p.deliveredAt && p.submittedAt);
 }
 
 /** Inject into Composer as the next user message (direct path). */

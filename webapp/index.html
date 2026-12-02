@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Cursor</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="top">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div>
+            <div class="brand-name">Cursor</div>
+            <div class="brand-sub" id="cwd">—</div>
+          </div>
+        </div>
+        <button type="button" class="ghost" id="refresh" title="Обновить">
+          ↻
+        </button>
+      </header>
+
+      <section class="panel">
+        <div class="panel-head">
+          <span>Sessions</span>
+          <span class="muted" id="session-count">0</span>
+        </div>
+        <div class="sessions" id="sessions"></div>
+      </section>
+
+      <section class="composer">
+        <div class="composer-meta">
+          <span id="active-label">Нет активной сессии</span>
+        </div>
+        <textarea
+          id="prompt"
+          rows="3"
+          placeholder="Сообщение агенту… Enter = Send"
+          autocomplete="off"
+        ></textarea>
+        <div class="composer-actions">
+          <button type="button" class="primary" id="send" disabled>Send</button>
+        </div>
+        <div id="outbox" class="outbox" hidden></div>
+        <div class="composer-actions secondary">
+          <button type="button" class="ghost wide" id="fullscreen">
+            Fullscreen
+          </button>
+        </div>
+        <p class="hint" id="hint">
+          Чат-бот как был. Это панель управления поверх него.
+        </p>
+      </section>
+    </div>
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>

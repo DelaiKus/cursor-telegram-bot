@@ -210,6 +210,26 @@ export function loadTurnFromTranscript(opts: {
   }
 }
 
+/** True if the latest user turn in the transcript looks like `needle`. */
+export function transcriptMatchesUserText(opts: {
+  transcriptPath?: string | null;
+  conversationId?: string;
+  needle: string;
+}): boolean {
+  const needle = opts.needle.trim();
+  if (!needle) return false;
+  const turn = loadTurnFromTranscript(opts);
+  const prompt = turn?.userPrompt?.trim() ?? "";
+  if (!prompt) return false;
+  if (prompt === needle) return true;
+  // followup may be wrapped / lightly prefixed by Cursor
+  if (prompt.includes(needle)) return true;
+  if (needle.length > 24 && needle.includes(prompt) && prompt.length > 12) {
+    return true;
+  }
+  return false;
+}
+
 export type SendableFile = {
   path: string;
   size: number;

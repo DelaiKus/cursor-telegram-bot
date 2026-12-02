@@ -3,14 +3,17 @@ import {
   clearExpectingReply,
   formatComposerFollowup,
   getExpectingDeadline,
-  markDelivered,
+  markSubmitted,
   peekPendingForConversation,
   setExpectingReply,
+  type ComposerInboxItem,
 } from "./composer-inbox.js";
+import { confirmSubmittedFollowups } from "./composer-confirm.js";
 
 type StopHookPayload = {
   status?: string;
   conversation_id?: string;
+  transcript_path?: string | null;
 };
 
 function readStdin(): string {
@@ -38,6 +41,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function emitFollowup(pending: ComposerInboxItem): void {
+  const followup_message = formatComposerFollowup(pending);
+  process.stdout.write(JSON.stringify({ followup_message }));
+  // Do NOT mark delivered here — Cursor often drops followups when the
+  // user is typing. Bot confirms via transcript (composer-confirm).
+  markSubmitted(pending.id);
+}
+
 async function main(): Promise<void> {
   if (!envFlag("TELEGRAM_COMPOSER_SYNC", true)) {
     return;
@@ -63,15 +74,18 @@ async function main(): Promise<void> {
   const conversationId = payload.conversation_id;
   if (!conversationId) return;
 
+  // Resolve any previously submitted followups that Cursor did ingest
+  confirmSubmittedFollowups();
+
   const waitSec = envInt("TELEGRAM_COMPOSER_WAIT_SEC", 300);
 
-  // Fast path: already queued
+  // Fast path: already queued (and not in submit grace)
   let pending = peekPendingForConversation(conversationId);
   if (pending) {
-    markDelivered(pending.id);
+    emitFollowup(pending);
     clearExpectingReply(conversationId);
-    process.stdout.write(
-      JSON.stringify({ followup_message: formatComposerFollowup(pending) }),
+    console.error(
+      `[composer-bridge] fast-path followup for ${conversationId.slice(0, 8)}… (await transcript confirm)`,
     );
     return;
   }
@@ -89,12 +103,13 @@ async function main(): Promise<void> {
   );
 
   while (Date.now() < deadline) {
+    confirmSubmittedFollowups();
     pending = peekPendingForConversation(conversationId);
     if (pending) {
-      markDelivered(pending.id);
+      emitFollowup(pending);
       clearExpectingReply(conversationId);
-      process.stdout.write(
-        JSON.stringify({ followup_message: formatComposerFollowup(pending) }),
+      console.error(
+        `[composer-bridge] submitted followup for ${conversationId.slice(0, 8)}… (${pending.userText.slice(0, 40)})`,
       );
       return;
     }

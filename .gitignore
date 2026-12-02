@@ -11,5 +11,8 @@ telegram-notify.env
 *-secrets*
 credentials*.json
 
+# Telegram Serverless CLI state (login token, deploy snapshot)
+.tgcloud/
+
 # unrelated local folders
 linkedin-bsa-content/
